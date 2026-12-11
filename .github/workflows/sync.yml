@@ -1,0 +1,41 @@
+name: Sync from upstream
+on:
+  schedule:
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write   
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Sync from upstream
+        run: |
+          git remote add upstream https://github.com/KalicoCrew/kalico.git
+          git fetch upstream
+          git merge upstream/main --no-edit 2>&1 || {
+            conflicts=$(git diff --name-only --diff-filter=U)
+            if [ "$conflicts" = "klippy/extras/tools_calibrate.py" ]; then
+              git rm klippy/extras/tools_calibrate.py
+              git commit --no-edit -m "Sync upstream"
+            else
+              echo "::error::Unexpected merge conflicts: $conflicts"
+              exit 1
+            fi
+          }   
+
+      - name: Untrack tools_calibrate.py
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git rm --cached klippy/extras/tools_calibrate.py 2>/dev/null || true
+          git diff --cached --quiet || git commit -m "Untrack tools_calibrate.py"   
+
+      - name: Push
+        run: git push
